@@ -3948,6 +3948,10 @@ export type Database = {
         Returns: undefined
       }
       approve_recipe: { Args: { _recipe_id: string }; Returns: undefined }
+      revise_approved_packaging_setup: {
+        Args: { _recipe_id: string; _lines: Json; _change_reason: string; _notes: string }
+        Returns: string
+      }
       approve_replenishment_request: {
         Args: {
           _approved_quantity: number

@@ -191,9 +191,11 @@ function RecipesPage() {
                   <td className="p-3">
                     <div className="flex justify-end gap-1 flex-wrap">
                       <Button variant="ghost" size="sm" onClick={() => setIngredientsFor(r)}>
-                        Packaging items
+                        {canManage && r.status === "approved"
+                          ? "Revise packaging"
+                          : "Packaging items"}
                       </Button>
-                      {canManage && r.status !== "retired" && (
+                      {canManage && r.status !== "retired" && r.status !== "approved" && (
                         <Button variant="ghost" size="sm" onClick={() => setEditing(r)}>
                           <Pencil className="size-3.5" />
                         </Button>
@@ -261,9 +263,7 @@ function RecipesPage() {
       {ingredientsFor && (
         <IngredientsDialog
           recipe={ingredientsFor}
-          canEdit={
-            canManage && ingredientsFor.status !== "retired" && ingredientsFor.status !== "approved"
-          }
+          canEdit={canManage && ingredientsFor.status !== "retired"}
           onClose={() => setIngredientsFor(null)}
           onSaved={() => {
             load();
