@@ -28,7 +28,7 @@ import {
   CAN_MANAGE_USERS,
   CAN_VIEW_AUDIT,
   CAN_MANAGE_CLIENTS,
-  CAN_MANAGE_RECIPES,
+  CAN_VIEW_RECIPES,
   CAN_RECORD_PRODUCTION,
   CAN_BACKDATE_DISPATCHES,
   CAN_DISPATCH,
@@ -66,7 +66,7 @@ type DisabledItem = {
 const FULL_NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/inventory", label: "Central Stock", icon: Boxes },
-  { to: "/recipes", label: "Packaging Setup", icon: FlaskConical, roles: CAN_MANAGE_RECIPES },
+  { to: "/recipes", label: "Packaging Setup", icon: FlaskConical, roles: CAN_VIEW_RECIPES },
   { to: "/production", label: "Production", icon: FlaskConical, roles: CAN_RECORD_PRODUCTION },
   { to: "/stocktakes", label: "Central Stocktake", icon: ScanLine, roles: CAN_WRITE_INVENTORY },
   {

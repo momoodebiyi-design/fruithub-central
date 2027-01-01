@@ -150,7 +150,10 @@ export const CAN_VIEW_REPORTS: AppRole[] = [
   "procurement",
   "sales",
 ];
-export const CAN_MANAGE_RECIPES: AppRole[] = [
+// Packaging setup changes are restricted to senior management. Other staff
+// can still view approved setups when recording production.
+export const CAN_MANAGE_RECIPES: AppRole[] = ["super_admin", "management"];
+export const CAN_VIEW_RECIPES: AppRole[] = [
   "super_admin",
   "admin",
   "management",

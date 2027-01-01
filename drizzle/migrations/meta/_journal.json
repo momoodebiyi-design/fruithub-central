@@ -8,6 +8,13 @@
       "when": 1791634080423,
       "tag": "0000_restrict_reads_to_active_staff",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798845000000,
+      "tag": "0001_senior_packaging_setup_revisions",
+      "breakpoints": true
     }
   ]
 }
