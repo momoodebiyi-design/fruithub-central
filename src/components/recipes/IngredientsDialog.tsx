@@ -95,6 +95,8 @@ export function IngredientsDialog({
   const [saving, setSaving] = useState(false);
   const [openIdx, setOpenIdx] = useState<number | null>(null);
   const [changeReason, setChangeReason] = useState("");
+  const [setupNotes, setSetupNotes] = useState(recipe.notes ?? "");
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -110,6 +112,11 @@ export function IngredientsDialog({
           .eq("recipe_id", recipe.id)
           .order("sort_order"),
       ]);
+      if (itemsRes.error || ingRes.error) {
+        setLoadFailed(true);
+        setLoading(false);
+        return;
+      }
       setItems((itemsRes.data ?? []) as unknown as Item[]);
       setRows(
         (ingRes.data ?? []).map((r: any) => ({
@@ -156,7 +163,9 @@ export function IngredientsDialog({
   }
 
   async function save() {
+    if (!canEdit || loading || loadFailed || saving) return;
     const valid = rows.filter((r) => r.ingredient_item_id);
+    if (valid.length !== rows.length) return toast.error("Select an item or remove the empty row");
     if (valid.length === 0) return toast.error("Add at least one packaging or consumable item");
     if (valid.some((r) => !items.find((item) => item.id === r.ingredient_item_id)?.is_active))
       return toast.error("Replace inactive packaging items before saving");
@@ -170,19 +179,17 @@ export function IngredientsDialog({
       return toast.error("Explain why the approved setup is being revised");
     setSaving(true);
     if (recipe.status === "approved") {
-      const { error } = await supabase.rpc(
-        "revise_approved_packaging_setup" as any,
-        {
-          _recipe_id: recipe.id,
-          _lines: valid.map((r) => ({
-            item_id: r.ingredient_item_id,
-            quantity: Number(r.quantity),
-            unit: r.unit,
-            notes: r.notes || null,
-          })),
-          _change_reason: changeReason.trim(),
-        } as any,
-      );
+      const { error } = await supabase.rpc("revise_approved_packaging_setup", {
+        _recipe_id: recipe.id,
+        _lines: valid.map((r) => ({
+          item_id: r.ingredient_item_id,
+          quantity: Number(r.quantity),
+          unit: r.unit,
+          notes: r.notes || null,
+        })),
+        _change_reason: changeReason.trim(),
+        _notes: setupNotes.trim(),
+      });
       setSaving(false);
       if (error) return toast.error(error.message);
       toast.success("New approved packaging version saved; previous version retained in history");
@@ -240,6 +247,12 @@ export function IngredientsDialog({
               Saving creates a new approved version. The current version stays in the audit and
               production history.
             </p>
+            <Label htmlFor="packaging-notes">Setup notes</Label>
+            <Input
+              id="packaging-notes"
+              value={setupNotes}
+              onChange={(event) => setSetupNotes(event.target.value)}
+            />
             <Label htmlFor="packaging-change-reason">Reason for change</Label>
             <Input
               id="packaging-change-reason"
@@ -251,7 +264,11 @@ export function IngredientsDialog({
           </div>
         )}
 
-        {loading ? (
+        {loadFailed ? (
+          <p role="alert">
+            Could not load all packaging items. Close and reopen the setup to retry.
+          </p>
+        ) : loading ? (
           <div className="p-8 text-center text-muted-foreground text-sm">Loading…</div>
         ) : (
           <div className="space-y-2">
@@ -321,7 +338,7 @@ export function IngredientsDialog({
                                   onSelect={() => {
                                     updateRow(i, {
                                       ingredient_item_id: x.id,
-                                      unit: r.unit || x.unit || "",
+                                      unit: x.unit || "",
                                     });
                                     setOpenIdx(null);
                                   }}
@@ -351,7 +368,7 @@ export function IngredientsDialog({
                     value={r.quantity}
                     onChange={(e) => updateRow(i, { quantity: e.target.value })}
                     className="font-mono"
-                    placeholder="blank ok"
+                    placeholder="Required"
                     disabled={!canEdit}
                   />
 
@@ -408,7 +425,7 @@ export function IngredientsDialog({
           {canEdit && (
             <Button
               onClick={save}
-              disabled={saving}
+              disabled={saving || loading || loadFailed}
               className="bg-brand-orange text-white hover:bg-brand-orange/90"
             >
               {saving

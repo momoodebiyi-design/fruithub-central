@@ -160,7 +160,7 @@ export const CAN_VIEW_RECIPES: AppRole[] = [
   "operations_manager",
   "production",
 ];
-export const CAN_APPROVE_RECIPES: AppRole[] = ["super_admin", "management", "operations_manager"];
+export const CAN_APPROVE_RECIPES = CAN_MANAGE_RECIPES;
 export const CAN_ADJUST_STOCK: AppRole[] = [
   "super_admin",
   "management",

@@ -84,8 +84,43 @@ CREATE TRIGGER recipe_ingredients_audit_packaging_setup
 AFTER INSERT OR UPDATE OR DELETE ON public.recipe_ingredients
 FOR EACH ROW EXECUTE FUNCTION public.audit_packaging_setup_change();
 
+-- The original approval function runs as its owner, bypassing row policies.
+CREATE OR REPLACE FUNCTION public.approve_recipe(_recipe_id uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+DECLARE v_recipe public.recipes%ROWTYPE;
+BEGIN
+  IF NOT public.has_any_role(auth.uid(),ARRAY['super_admin','management']::public.app_role[]) THEN
+    RAISE EXCEPTION 'Only Management or Super Admin can approve a packaging setup';
+  END IF;
+  SELECT * INTO v_recipe FROM public.recipes WHERE id=_recipe_id FOR UPDATE;
+  IF NOT FOUND OR v_recipe.status <> 'pending_approval' THEN
+    RAISE EXCEPTION 'Only a submitted setup can be approved';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('packaging:'||v_recipe.product_item_id::text,0));
+  IF EXISTS (SELECT FROM public.recipes WHERE product_item_id=v_recipe.product_item_id
+             AND status='approved') THEN
+    RAISE EXCEPTION 'This product already has an approved setup. Use Revise packaging on that version.';
+  END IF;
+  IF NOT EXISTS (SELECT FROM public.recipe_ingredients WHERE recipe_id=_recipe_id)
+    OR EXISTS (SELECT FROM public.recipe_ingredients l
+      JOIN public.inventory_items i ON i.id=l.ingredient_item_id
+      WHERE l.recipe_id=_recipe_id AND (l.quantity IS NULL OR l.quantity<=0
+        OR l.quantity >= 'Infinity'::numeric OR coalesce(btrim(l.unit),'')=''
+        OR i.is_active IS NOT TRUE OR i.category NOT IN ('packaging','consumable')))
+    OR EXISTS (SELECT FROM public.recipe_ingredients WHERE recipe_id=_recipe_id
+      GROUP BY ingredient_item_id HAVING count(*)>1) THEN
+    RAISE EXCEPTION 'Check for missing, duplicate or inactive packaging items and invalid quantities or units';
+  END IF;
+  UPDATE public.recipes SET status='approved', approved_by=auth.uid(),approved_at=now()
+    WHERE id=_recipe_id;
+  INSERT INTO public.audit_log(user_id,action,entity,entity_id,new_value)
+    VALUES(auth.uid(),'recipe.approved','recipes',_recipe_id::text,jsonb_build_object('recipe_id',_recipe_id));
+END; $$;
+REVOKE EXECUTE ON FUNCTION public.approve_recipe(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.approve_recipe(uuid) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.revise_approved_packaging_setup(
-  _recipe_id uuid, _lines jsonb, _change_reason text
+  _recipe_id uuid, _lines jsonb, _change_reason text, _notes text
 ) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE
   v_source public.recipes%ROWTYPE;
@@ -122,14 +157,14 @@ BEGIN
   INSERT INTO public.recipes(product_item_id,version,yield_quantity,yield_unit,waste_pct,
     status,notes,created_by)
   VALUES(v_source.product_item_id,v_version,v_source.yield_quantity,v_source.yield_unit,
-    v_source.waste_pct,'draft',v_source.notes,auth.uid())
+    v_source.waste_pct,'draft',nullif(btrim(_notes),''),auth.uid())
   RETURNING id INTO v_new_id;
 
   FOR v_line IN SELECT value FROM jsonb_array_elements(_lines) LOOP
     v_item_id:=NULLIF(v_line->>'item_id','')::uuid;
     v_quantity:=NULLIF(v_line->>'quantity','')::numeric;
     v_unit:=btrim(coalesce(v_line->>'unit',''));
-    IF v_item_id IS NULL OR v_quantity IS NULL OR v_quantity<=0 OR v_unit='' THEN
+    IF v_item_id IS NULL OR v_quantity IS NULL OR v_quantity<=0 OR v_quantity >= 'Infinity'::numeric OR v_unit='' THEN
       RAISE EXCEPTION 'Each packaging item needs a positive quantity and unit';
     END IF;
     IF v_item_id=ANY(v_seen) THEN
@@ -153,11 +188,11 @@ BEGIN
     INTO v_after FROM public.recipe_ingredients line WHERE line.recipe_id=v_new_id;
   INSERT INTO public.audit_log(user_id,action,entity,entity_id,previous_value,new_value)
   VALUES(auth.uid(),'packaging_setup.revised','recipes',v_new_id::text,
-    jsonb_build_object('recipe_id',_recipe_id,'version',v_source.version,'lines',v_before),
-    jsonb_build_object('recipe_id',v_new_id,'version',v_version,'lines',v_after,
+    jsonb_build_object('recipe_id',_recipe_id,'version',v_source.version,'lines',v_before,'notes',v_source.notes),
+    jsonb_build_object('recipe_id',v_new_id,'version',v_version,'lines',v_after,'notes',_notes,
       'reason',btrim(_change_reason)));
   RETURN v_new_id;
 END; $$;
 
-REVOKE ALL ON FUNCTION public.revise_approved_packaging_setup(uuid,jsonb,text) FROM PUBLIC,anon;
-GRANT EXECUTE ON FUNCTION public.revise_approved_packaging_setup(uuid,jsonb,text) TO authenticated;
+REVOKE ALL ON FUNCTION public.revise_approved_packaging_setup(uuid,jsonb,text,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.revise_approved_packaging_setup(uuid,jsonb,text,text) TO authenticated;

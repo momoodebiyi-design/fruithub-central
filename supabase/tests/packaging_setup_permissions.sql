@@ -27,7 +27,11 @@ BEGIN
                     AND tgname='recipe_ingredients_guard_packaging_setup' AND NOT tgisinternal) THEN
     RAISE EXCEPTION 'Approved setup immutability triggers are missing';
   END IF;
-  SELECT pg_get_functiondef('public.revise_approved_packaging_setup(uuid,jsonb,text)'::regprocedure)
+  SELECT pg_get_functiondef('public.approve_recipe(uuid)'::regprocedure) INTO v_function;
+  IF v_function ~ 'operations_manager' OR v_function !~ 'pending_approval' THEN
+    RAISE EXCEPTION 'Packaging approval must be senior-only and require submission';
+  END IF;
+  SELECT pg_get_functiondef('public.revise_approved_packaging_setup(uuid,jsonb,text,text)'::regprocedure)
     INTO v_function;
   IF v_function !~ 'packaging_setup.revised' OR v_function !~ 'v_source.status'
      OR v_function !~ 'v_version' THEN
