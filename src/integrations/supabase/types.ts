@@ -4453,6 +4453,15 @@ export type Database = {
         Args: { _notes: string; _request_id: string }
         Returns: undefined
       }
+      revise_approved_packaging_setup: {
+        Args: {
+          _change_reason: string
+          _lines: Json
+          _notes: string
+          _recipe_id: string
+        }
+        Returns: string
+      }
       save_central_stocktake_lines: {
         Args: { _lines: Json; _stocktake_id: string }
         Returns: undefined
